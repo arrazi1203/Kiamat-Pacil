@@ -22,7 +22,7 @@ import sys
 # =====================================================================
 # 1. KONFIGURASI
 # =====================================================================
-UANG_AWAL = 1_200_000
+UANG_AWAL = 2_000_000
 KESEHATAN_AWAL = 80
 KEBAHAGIAAN_AWAL = 70
 AKADEMIK_AWAL = 70
@@ -639,6 +639,12 @@ if ADA_TK:
                 fr.grid(row=1, column=kol, padx=14, pady=(0, 10), sticky="w")
                 self.bar[kunci] = (nama, warna, lbl, cv)
 
+            self.opsi_frame = tk.Frame(f, bg=BG)
+            self.opsi_frame.pack(fill="x", padx=16, pady=10)
+
+            body = tk.Frame(f, bg=BG)
+            body.pack(fill="both", expand=True, padx=16)
+            
             body = tk.Frame(f, bg=BG)
             body.pack(fill="both", expand=True, padx=16)
             self.cv_panda = tk.Canvas(body, width=220, height=270, bg=BG, highlightthickness=0)
@@ -656,12 +662,10 @@ if ADA_TK:
             self.teks.tag_config("delta", foreground=W_KEB, font=("Courier", 12, "bold"))
             self.teks.tag_config("catatan", foreground=REDUP, font=("Helvetica", 11))
 
-            self.opsi_frame = tk.Frame(f, bg=BG)
-            self.opsi_frame.pack(fill="x", padx=16, pady=10)
 
             self.perbarui_hud()
             self.tampilkan_scene()
-            self.tampilkan_opsi()
+            self.teks.bind("<Button-1>", self.dialog_berikutnya)
 
         def perbarui_hud(self):
             g = self.game
@@ -684,6 +688,8 @@ if ADA_TK:
         def tampilkan_scene(self):
             g = self.game
             ev = g.event
+            self.dialog_index = 0
+            self.dialog_list = ev["baris"]
             self.lbl_judul.config(text=f"{ev['judul']}   [{ev['waktu']}]")
             self.teks.config(state="normal")
             self.teks.delete("1.0", "end")
@@ -691,14 +697,40 @@ if ADA_TK:
             ambien = g.teks_ambien()
             if ambien:
                 self._tulis(f"{ambien}\n\n", "latar")
-            for pembicara, kalimat in ev["baris"]:
-                if pembicara is None:
-                    self._tulis(f"{kalimat}\n", "latar")
-                else:
-                    self._tulis(f"{pembicara}: ", "nama")
-                    self._tulis(f"“{kalimat}”\n")
+
+            pembicara, kalimat = self.dialog_list[self.dialog_index]
+
+            if pembicara is None:
+                self._tulis(f"{kalimat}\n", "latar")
+            else:
+                self._tulis(f"{pembicara}: ", "nama")
+                self._tulis(f"'{kalimat}'\n")
+
+        def dialog_berikutnya(self, event=None):
+        
+            if self.dialog_index + 1 >= len(self.dialog_list):
+                self.teks.unbind("<Button-1>")
+                self.tampilkan_opsi()
+                return "break"
+            
+            self.dialog_index += 1
+
+            self.teks.config(state="normal")
+            self.teks.delete("1.0", "end")
+            self.teks.config(state="disabled")
+
+            pembicara, kalimat = self.dialog_list[self.dialog_index]
+
+            if pembicara is None:
+                self._tulis(f"{kalimat}\n", "latar")
+            else:
+                self._tulis(f"{pembicara}: ", "nama")
+                self._tulis(f"“{kalimat}”\n")
+
+            return "break"
 
         def tampilkan_opsi(self):
+        
             for w in self.opsi_frame.winfo_children():
                 w.destroy()
             g = self.game
@@ -719,9 +751,14 @@ if ADA_TK:
             if g.sudah_pilih:
                 return
             r = g.pilih(i)
-            self._tulis("\n")
-            self._tulis("Hasil: ", "hasil")
-            self._tulis(f"{r['hasil']}\n")
+            self.dialog_hasil = [("Narator", r["hasil"]), ("Panda", f"Jadi aku pilih keputusan {g.daftar_opsi()[i]['label']}.")]
+            self.indeks_hasil = 0
+            self.teks.bind("<Button-1>", self.dialog_hasil_berikutnya)
+            self.teks.config(state="normal")
+            self.teks.delete("1.0", "end")
+            self.teks.config(state="disabled")
+            self._tulis("Narator: ", "nama")
+            self._tulis(f"'{r['hasil']}'\n\n")
             self._tulis(f"{format_delta(r['delta'])}\n", "delta")
             for c in r["catatan"]:
                 self._tulis(f"{c}\n", "catatan")
@@ -730,10 +767,28 @@ if ADA_TK:
             self.perbarui_hud()
             for w in self.opsi_frame.winfo_children():
                 w.destroy()
-            if g.selesai:
-                Tombol(self.opsi_frame, "Lihat Rapor Akhir  ▶", self.tampil_rapor, lebar=30).pack(anchor="e")
-            else:
-                Tombol(self.opsi_frame, f"Lanjut ke Hari {g.hari + 1}  ▶", self.lanjut_hari, lebar=30).pack(anchor="e")
+            
+        def dialog_hasil_berikutnya(self, event=None):
+            
+            if self.indeks_hasil + 1 >= len(self.dialog_hasil):
+                return "break"
+            self.indeks_hasil += 1
+            self.teks.config(state="normal")
+            self.teks.delete("1.0", "end")
+            self.teks.config(state="disabled")
+            pembicara, kalimat = self.dialog_hasil[self.indeks_hasil]
+            self._tulis(f"{pembicara}: ", "nama")
+            self._tulis(f"“{kalimat}”\n")
+
+            if self.indeks_hasil == len(self.dialog_hasil) - 1:
+                self.teks.unbind("<Button-1>")
+
+                if self.game.selesai:
+                    Tombol(self.opsi_frame, "Lihat Rapor Akhir ▶", self.tampil_rapor,lebar=30).pack(anchor="e")
+                else:
+                    Tombol(self.opsi_frame, f"Lanjut ke Hari {self.game.hari + 1} ▶", self.lanjut_hari, lebar=30).pack(anchor="e")
+            
+            return "break"
 
         def lanjut_hari(self):
             if self.game.lanjut():
